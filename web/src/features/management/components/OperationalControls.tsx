@@ -170,6 +170,39 @@ export default function OperationalControls({
           ))}
         </fieldset>
       )}
+      {section === "experience-registrations" && (
+        <fieldset>
+          <legend>Xử lý đăng ký</legend>
+          <p>
+            Gọi {String(row.fullName)} theo số {String(row.phone)} để xác nhận
+            lịch, rồi cập nhật trạng thái.
+          </p>
+          <div>
+            {row.status !== "CONFIRMED" && (
+              <button
+                onClick={() =>
+                  void run("experience-registrations/" + row.id + "/status", "PATCH", {
+                    status: "CONFIRMED",
+                  })
+                }
+              >
+                Xác nhận đăng ký
+              </button>
+            )}{" "}
+            {row.status !== "CANCELLED" && (
+              <button
+                onClick={() =>
+                  void run("experience-registrations/" + row.id + "/status", "PATCH", {
+                    status: "CANCELLED",
+                  })
+                }
+              >
+                Hủy đăng ký
+              </button>
+            )}
+          </div>
+        </fieldset>
+      )}
       {section === "media" && (
         <button onClick={() => void run("media/" + row.id, "DELETE")}>
           Xóa tài nguyên không sử dụng

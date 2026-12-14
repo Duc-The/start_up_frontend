@@ -1,3 +1,5 @@
+import { openPlaceDirections } from "@/features/original-integration/utils/openPlaceDirections"
+import { externalDestination } from "@/features/directions/utils/externalDestination"
 import { useNavigation } from "@/features/navigation/hooks/useNavigation"
 import NavigationPanel from "@/features/navigation/components/NavigationPanel"
 import {
@@ -7,8 +9,14 @@ import {
 import { travelModeLabels } from "@/features/directions/api/directionsApi"
 import { routeSummary } from "@/features/directions/utils/routeSummary"
 import { lazy, Suspense, useEffect, useMemo, useState } from "react"
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom"
+import { useQuery } from "@tanstack/react-query"
 import { toast, Toaster } from "sonner"
 import {
   ArrowLeft,
@@ -26,7 +34,6 @@ import {
 } from "lucide-react"
 import { useAuth } from "@/features/auth/hooks/useAuth"
 import { poiApi } from "@/features/pois/api/poiApi"
-import { accountApi } from "@/features/account/api/accountApi"
 import { homeApi } from "@/features/home/api/homeApi"
 import { useHome } from "@/features/home/hooks/useHome"
 import { useDebounce } from "@/hooks/useDebounce"
@@ -42,33 +49,44 @@ import type { Position } from "@/lib/map4d"
 import type { Route } from "@/features/directions/api/directionsApi"
 import "@/assets/styles/discovery.css"
 import "@/assets/styles/place-map.css"
+import "@/assets/styles/directions-map.css"
 const MapView = lazy(() => import("@/features/home/components/MapView"))
-const PoiDetail = lazy(() => import("@/features/pois/components/PoiDialog"))
 const DirectionsPanel = lazy(
   () => import("@/features/directions/components/DirectionsPanel")
 )
 export default function PlaceMapPage() {
   const { poiId } = useParams()
+  const location = useLocation()
+  if (new URLSearchParams(location.search).get("mode") !== "directions") {
+    return <Navigate replace to={"/map/?poi=" + encodeURIComponent(poiId!)} />
+  }
   return <PlaceMapWorkspace key={poiId} id={poiId!} />
 }
 function PlaceMapWorkspace({ id }: { id: string }) {
   const navigate = useNavigate(),
     location = useLocation(),
-    user = useAuth(),
-    client = useQueryClient()
+    user = useAuth()
   const state = location.state as { returnTo?: string } | null
+  const query = new URLSearchParams(location.search)
+  const requestedReturn = state?.returnTo || query.get("returnTo")
   const returnTo =
-    state?.returnTo?.startsWith("/") && !state.returnTo.startsWith("//")
-      ? state.returnTo
-      : "/"
+    requestedReturn?.startsWith("/") &&
+    !requestedReturn.startsWith("//") &&
+    !requestedReturn.includes("\\")
+      ? requestedReturn
+      : "/map/?poi=" + encodeURIComponent(id)
+  const external = useMemo(
+    () => externalDestination(id, location.search),
+    [id, location.search]
+  )
   const detail = useQuery({
     queryKey: ["detail", id, "live", user?.id],
     queryFn: ({ signal }) => poiApi.detail(id, signal),
+    initialData: external,
+    enabled: !external,
     staleTime: 60000,
   })
-  const [mode, setMode] = useState<"detail" | "directions" | "results">(
-    "detail"
-  )
+  const [mode, setMode] = useState<"directions" | "results">("directions")
   const [collapsed, setCollapsed] = useState(false)
   const [input, setInput] = useState<string>(),
     [focused, setFocused] = useState(false)
@@ -80,6 +98,7 @@ function PlaceMapWorkspace({ id }: { id: string }) {
   const [previewRoute, setRoute] = useState<Route>(),
     [hovered, setHovered] = useState<string>()
   const navigation = useNavigation()
+  const [alternativeRoutes, setAlternativeRoutes] = useState<Route[]>([])
   const [following, setFollowing] = useState(true)
   const navigationOpen = navigation.state.status !== "idle"
   const manualNavigation = navigation.state.status === "preview"
@@ -111,6 +130,17 @@ function PlaceMapWorkspace({ id }: { id: string }) {
     [detail.data]
   )
   const mapMarkers = useMemo(() => {
+    if (mode === "directions")
+      return point && detail.data
+        ? [
+            {
+              ...point,
+              id,
+              name: detail.data.poi.name,
+              categories: detail.data.poi.categories,
+            },
+          ]
+        : []
     const list = markers.data?.items || []
     return point && detail.data && !list.some((p) => p.id === id)
       ? [
@@ -123,7 +153,7 @@ function PlaceMapWorkspace({ id }: { id: string }) {
           },
         ]
       : list
-  }, [markers.data, point, detail.data, id])
+  }, [markers.data, point, detail.data, id, mode])
   const path = useMemo(() => {
     try {
       return route?.overviewPolyline
@@ -133,62 +163,86 @@ function PlaceMapWorkspace({ id }: { id: string }) {
       return undefined
     }
   }, [route])
+  const alternativePaths = useMemo(
+    () =>
+      alternativeRoutes
+        .filter((r) => r.overviewPolyline !== route?.overviewPolyline)
+        .flatMap((r) => {
+          try {
+            return [decodePolyline(r.overviewPolyline)]
+          } catch {
+            return []
+          }
+        }),
+    [alternativeRoutes, route]
+  )
   useEffect(() => {
     if (detail.data) {
       document.title = detail.data.poi.name + " · OCOP GO"
-      rememberPlace({ id, name: detail.data.poi.name })
+      rememberPlace({
+        id,
+        name: detail.data.poi.name,
+        lat: detail.data.lat,
+        lng: detail.data.lng,
+        address: detail.data.poi.address,
+      })
     }
     return () => {
       document.title = "OCOP GO — Chạm OCOP, khám phá Đà Nẵng"
     }
   }, [detail.data, id])
-  const favorite = useMutation({
-    mutationFn: ({ poiId, saved }: { poiId: string; saved: boolean }) =>
-      accountApi.favorite(poiId, saved),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["detail"] })
-      void client.invalidateQueries({ queryKey: ["favorites"] })
-      void client.invalidateQueries({ queryKey: ["pois"] })
-    },
-    onError: (e) => toast.error(e.message),
-  })
-  function save(poiId: string, saved: boolean) {
-    if (!user) {
-      navigate("/login", { state: { from: location.pathname } })
-      return
-    }
-    if (!favorite.isPending) favorite.mutate({ poiId, saved })
-  }
   function select(nextId: string) {
     navigation.stop()
-    if (nextId === id) {
-      setMode("detail")
-      setInput(undefined)
-      setFocused(false)
-      setCollapsed(false)
-      setRoute(undefined)
-    } else navigate("/places/" + nextId, { state: { returnTo } })
+    const saved = recent.find((p) => p.id === nextId)
+    if (
+      saved?.id.startsWith("map4d:") &&
+      saved.lat != null &&
+      saved.lng != null
+    ) {
+      openPlaceDirections(saved.id, {
+        ...saved,
+        lat: saved.lat,
+        lng: saved.lng,
+        dia_chi: saved.address,
+      })
+      return
+    }
+    navigate("/map/?poi=" + encodeURIComponent(nextId))
   }
-  function locate() {
+  function locate(quiet = false) {
+    // Browsers only give the location to https:// pages (and localhost).
+    if (!window.isSecureContext) {
+      toast.warning(
+        "Trình duyệt chặn định vị vì trang đang mở bằng http://. Hãy nhập điểm đi ở ô phía trên để xem đường đi.",
+        { id: "insecure-location", duration: 8000 }
+      )
+      return
+    }
     if (!navigator.geolocation) {
-      toast.error("Trình duyệt chưa hỗ trợ định vị.")
+      toast.error("Trình duyệt chưa hỗ trợ định vị. Hãy nhập điểm đi ở ô phía trên.")
       return
     }
     navigator.geolocation.getCurrentPosition(
       (p) => setPosition({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () =>
-        toast.error(
-          "Chưa lấy được vị trí. Bạn có thể chọn điểm đi trong hệ thống."
-        ),
+      () => {
+        if (!quiet)
+          toast.error(
+            "Chưa lấy được vị trí. Hãy cho phép định vị trong trình duyệt hoặc nhập điểm đi ở ô phía trên."
+          )
+      },
       { timeout: 12000, maximumAge: 60000 }
     )
   }
+  // Directions start from where the visitor is: ask for the location once on opening.
+  useEffect(() => {
+    locate(true)
+  }, [])
   async function submit() {
     navigation.stop()
     const text = (input ?? detail.data?.poi.name ?? "").trim()
     setFocused(false)
     if (!text) {
-      setMode("detail")
+      setMode("directions")
       return
     }
     try {
@@ -212,22 +266,30 @@ function PlaceMapWorkspace({ id }: { id: string }) {
       toast.error(e instanceof Error ? e.message : "Chưa thể tìm kiếm")
     }
   }
-  function directions() {
-    setRecent(readRecent())
-    if (!point) {
-      toast.error("Địa điểm đang cập nhật tọa độ để chỉ đường.")
-      return
-    }
-    setMode("directions")
-    setCollapsed(false)
-    setFocused(false)
-  }
   const summary = route ? routeSummary(route) : undefined
+  const routeBadge = useMemo(
+    () =>
+      route?.duration && route.distance
+        ? {
+            duration:
+              Math.max(1, Math.ceil(route.duration.value / 60)) + " phút",
+            distance:
+              (route.distance.value / 1000).toLocaleString("vi-VN", {
+                maximumFractionDigits: 1,
+              }) + " km",
+          }
+        : undefined,
+    [route]
+  )
   return (
     <>
       <Toaster richColors position="top-right" />
       <main
-        className={"place-map-app" + (collapsed ? " sidebar-collapsed" : "")}
+        className={
+          "place-map-app" +
+          (mode === "directions" && !navigationOpen ? " directions-view" : "") +
+          (collapsed ? " sidebar-collapsed" : "")
+        }
       >
         <section className="map-app-sidebar" aria-label="Thông tin địa điểm">
           <div className="map-app-search">
@@ -237,13 +299,29 @@ function PlaceMapWorkspace({ id }: { id: string }) {
                 void submit()
               }}
             >
-              <Link to={returnTo} aria-label="Quay về danh sách">
-                <ArrowLeft size={20} />
-              </Link>
+              {mode === "directions" ? (
+                <button
+                  type="submit"
+                  className="directions-search-icon"
+                  aria-label="Tìm kiếm địa điểm"
+                >
+                  <Search size={18} />
+                </button>
+              ) : (
+                <Link to={returnTo} aria-label="Quay về danh sách">
+                  <ArrowLeft size={20} />
+                </Link>
+              )}
               <input
                 aria-label="Tìm địa điểm trên bản đồ"
-                value={input ?? detail.data?.poi.name ?? ""}
-                placeholder="Tìm địa điểm OCOP…"
+                value={
+                  input ??
+                  (mode === "directions" ? "" : detail.data?.poi.name) ??
+                  ""
+                }
+                placeholder={
+                  mode === "directions" ? "Tìm kiếm…" : "Tìm địa điểm OCOP…"
+                }
                 onFocus={() => {
                   setRecent(readRecent())
                   setFocused(true)
@@ -252,9 +330,27 @@ function PlaceMapWorkspace({ id }: { id: string }) {
                 onChange={(e) => setInput(e.target.value)}
               />
               <button type="submit" aria-label="Tìm kiếm">
-                <Search size={20} />
+                {mode === "directions" ? (
+                  <svg
+                    className="directions-search-arrow"
+                    width="21"
+                    height="21"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M21 3 3 10.53v.98l6.84 2.65L12.48 21h.98L21 3Z"
+                      fill="currentColor"
+                      stroke="none"
+                    />
+                  </svg>
+                ) : (
+                  <Search size={20} />
+                )}
               </button>
               <button
+                className="map-close-place"
                 type="button"
                 aria-label="Đóng địa điểm"
                 onClick={() => navigate(returnTo)}
@@ -319,15 +415,13 @@ function PlaceMapWorkspace({ id }: { id: string }) {
                 />
               ) : mode === "directions" ? (
                 <DirectionsPanel
+                  key={detail.data?.poi.id || "loading-destination"}
                   destination={detail.data}
                   initialRoute={previewRoute}
                   onStart={startNavigation}
                   position={position}
-                  onLocate={locate}
-                  onClose={() => {
-                    setMode("detail")
-                    setRoute(undefined)
-                  }}
+                  onLocate={() => locate()}
+                  onClose={() => navigate(returnTo)}
                   recent={recent}
                   onClearRecent={(item) => {
                     const next = item ? recent.filter((p) => p.id !== item) : []
@@ -342,14 +436,7 @@ function PlaceMapWorkspace({ id }: { id: string }) {
                     }
                   }}
                   onRoute={setRoute}
-                />
-              ) : mode === "detail" ? (
-                <PoiDetail
-                  id={id}
-                  pageView
-                  onClose={() => navigate(returnTo)}
-                  onDirections={directions}
-                  onFavorite={save}
+                  onAlternatives={setAlternativeRoutes}
                 />
               ) : (
                 <div className="map-app-results">
@@ -398,8 +485,7 @@ function PlaceMapWorkspace({ id }: { id: string }) {
                   <button
                     className="button secondary"
                     onClick={() => {
-                      setMode("detail")
-                      setInput(undefined)
+                      select(id)
                     }}
                   >
                     Quay lại địa điểm
@@ -414,12 +500,24 @@ function PlaceMapWorkspace({ id }: { id: string }) {
             fallback={<div className="loading-block">Đang tải bản đồ…</div>}
           >
             <MapView
+              destinationMarkerId={mode === "directions" ? id : undefined}
               fullPage
               markers={mapMarkers}
               selected={mode === "results" ? undefined : id}
               selectedPoint={mode === "results" ? undefined : point}
               hovered={hovered}
               routePath={path}
+              alternativePaths={
+                mode === "directions" && !navigationOpen
+                  ? alternativePaths
+                  : undefined
+              }
+              routeColor={mode === "directions" ? "#3424e9" : undefined}
+              routeBadge={
+                mode === "directions" && !navigationOpen
+                  ? routeBadge
+                  : undefined
+              }
               routeOriginName={route?.origin?.name}
               routeDestinationName={route?.destination?.name}
               location={
@@ -429,7 +527,7 @@ function PlaceMapWorkspace({ id }: { id: string }) {
               navigating={navigating}
               following={following}
               onUserPan={() => setFollowing(false)}
-              onLocate={locate}
+              onLocate={() => locate()}
               onSelect={select}
               onBounds={setViewport}
             />

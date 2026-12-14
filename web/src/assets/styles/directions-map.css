@@ -1,0 +1,745 @@
+/* Compact directions workspace, isolated from place details and live navigation. */
+.place-map-app.directions-view {
+  --directions-width: var(--ocop-sidebar-w);
+  --directions-orange: #ff8f35;
+  grid-template-columns: var(--directions-width) minmax(0, 1fr);
+  font-family: "Inter Variable", Inter, sans-serif;
+  color: #555;
+}
+.directions-view .map-app-sidebar {
+  border-right: 1px solid #aaa;
+  background: white;
+  box-shadow: none;
+}
+.directions-view .map-app-search {
+  padding: clamp(12px, 1.2vw, 22px) clamp(16px, 1.5vw, 28px) 0;
+  background: white;
+  z-index: 15;
+}
+.directions-view .map-app-search > form {
+  height: clamp(30px, 3.4vw, 47px);
+  min-height: 0;
+  border: 1px solid #333;
+  border-radius: 28px;
+  background: #fff9ed;
+  box-shadow: none;
+  padding: 2px 5px;
+  gap: 5px;
+}
+.directions-view .map-app-search form > .directions-search-icon {
+  width: clamp(20px, 1.8vw, 30px);
+  height: clamp(20px, 1.8vw, 30px);
+  padding: 3px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #ff9800;
+  color: white;
+}
+.directions-view .map-app-search form > .directions-search-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.directions-view .map-app-search input {
+  min-width: 0;
+  font-family: "Inter Variable", Inter, sans-serif;
+  font-size: clamp(10px, 0.72vw, 14px);
+  color: #777;
+  padding: 0;
+  height: 100%;
+  background: none;
+}
+.directions-view .map-app-search form > button[type="submit"]:last-of-type {
+  color: #ff8c00;
+}
+.directions-view .map-app-search form > .map-close-place {
+  display: none;
+}
+.directions-view .map-app-sidebar-body {
+  padding: 0;
+  overflow: auto;
+  background: white;
+  scrollbar-width: thin;
+  scrollbar-color: #ddd transparent;
+}
+.directions-view .map-app-sidebar .directions-panel {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: white;
+  font-family: "Inter Variable", Inter, sans-serif;
+  font-size: clamp(10px, 0.65vw, 13px);
+  color: #777;
+}
+.directions-editor {
+  border-bottom: 5px solid #eeeeec;
+  padding: 0 clamp(16px, 1.5vw, 28px) clamp(13px, 1.35vw, 24px);
+}
+.directions-transport-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: clamp(43px, 4.4vw, 78px);
+  gap: 0;
+  margin: 0;
+}
+.directions-view .travel-modes {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(6px, 0.8vw, 14px);
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  width: auto;
+}
+.directions-view .travel-modes button {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: clamp(26px, 2.6vw, 44px);
+  padding: 0;
+  background: none;
+  color: #333;
+  font-weight: 400;
+  border: 0;
+  border-radius: 0;
+  font-family: "Inter Variable", Inter, sans-serif;
+}
+.directions-view .travel-modes button > span {
+  display: grid;
+  place-items: center;
+  width: clamp(27px, 2.6vw, 43px);
+  height: clamp(22px, 2.1vw, 35px);
+  border-radius: 20px;
+}
+.directions-view .travel-modes button.active {
+  background: none;
+  color: #2e2b24;
+  box-shadow: none;
+}
+.directions-view .travel-modes button.active > span {
+  background: #f6c58d;
+}
+.directions-view .travel-modes button small {
+  font-family: "Inter Variable", Inter, sans-serif;
+  font-size: clamp(6px, 0.43vw, 8px);
+  font-weight: 400;
+  white-space: nowrap;
+  color: #8d8d8d;
+  line-height: 1.2;
+}
+.directions-close {
+  position: absolute;
+  right: calc(-1 * clamp(3px, 0.2vw, 5px));
+  top: clamp(7px, 0.7vw, 13px);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 2px;
+  color: #222;
+  background: none;
+  border: 0;
+}
+.directions-view .route-point-list {
+  position: relative;
+  margin-top: 1px;
+  padding-right: clamp(17px, 1.6vw, 28px);
+}
+.directions-view .route-point-list:before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 17px;
+  bottom: 17px;
+  width: 0;
+  border-left: 2px dotted #999;
+}
+.directions-view .route-field {
+  position: relative;
+  margin: 0 0 clamp(6px, 0.6vw, 11px);
+  padding-left: clamp(26px, 2.2vw, 40px);
+}
+.directions-view .route-field > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.route-field-symbol {
+  position: absolute;
+  left: 3px;
+  top: calc(50% - 7px);
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  background: white;
+  color: #777;
+}
+.is-target .route-field-symbol {
+  color: #f23c42;
+}
+.is-stop .route-field-symbol {
+  color: #9b8d77;
+}
+.directions-view .route-field > div {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  position: relative;
+}
+.directions-view .route-field .ant-select {
+  display: block;
+  width: 100%;
+  height: clamp(25px, 2.35vw, 40px);
+  min-height: 0;
+  font-family: "Inter Variable", Inter, sans-serif;
+  font-size: clamp(9px, 0.62vw, 12px);
+}
+.directions-view .route-field .ant-select-single .ant-select-selector,
+.directions-view .route-field .ant-select-single .ant-select-content {
+  border-radius: 1px !important;
+  border-color: #d5d5d5;
+  background: #fff;
+  box-shadow: inset 0 0 1px #9992;
+  padding-inline: 6px !important;
+}
+.directions-view .route-field .ant-select-selection-item,
+.directions-view .route-field .ant-select-placeholder,
+.directions-view .route-field .ant-select-selection-placeholder {
+  font-family: "Inter Variable", Inter, sans-serif;
+  font-size: clamp(9px, 0.62vw, 12px);
+  font-weight: 400;
+  color: #838383;
+  padding-right: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.directions-view .route-field .ant-select-suffix {
+  display: none;
+}
+.route-locate {
+  position: absolute;
+  right: 2px;
+  top: calc(50% - 9px);
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  background: white;
+  color: #8d8d8d;
+  border-radius: 3px;
+  padding: 2px;
+  opacity: 0;
+}
+.route-field:hover .route-locate,
+.route-locate:focus-visible {
+  opacity: 1;
+}
+.directions-view .route-swap {
+  position: absolute;
+  right: -3px;
+  top: calc(50% - 11px);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  margin: 0;
+  color: #565656;
+  background: none;
+  border: 0;
+  font-size: 0;
+}
+.directions-view .route-stop {
+  position: relative;
+  display: block;
+  padding: 0;
+  margin: 0;
+}
+.directions-view .route-stop .route-field {
+  width: 100%;
+}
+.route-remove-stop {
+  position: absolute;
+  right: -23px;
+  top: calc(50% - 8px);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: #a2a2a2;
+}
+.route-add-stop {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.2vw, 22px);
+  padding: 0 0 0 2px;
+  background: none;
+  color: #8d8d8d;
+  border: 0;
+  font-family: "Inter Variable", Inter, sans-serif;
+  font-size: clamp(9px, 0.62vw, 12px);
+  margin: clamp(11px, 1.1vw, 20px) 0 clamp(17px, 1.8vw, 30px);
+}
+.route-add-stop > svg {
+  border: 1px solid #333;
+  color: #333;
+  border-radius: 50%;
+  padding: 2px;
+  box-sizing: content-box;
+  width: 9px;
+  height: 9px;
+}
+.route-preferences {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-left: clamp(26px, 2.2vw, 40px);
+  gap: 10px;
+  font-size: clamp(9px, 0.61vw, 11px);
+}
+.route-preferences > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  background: #f0efec;
+  border: 1px solid #ddd;
+  border-radius: 2px;
+  color: #8d8d8d;
+  white-space: nowrap;
+}
+.route-preferences > details {
+  position: relative;
+}
+.route-preferences summary {
+  cursor: pointer;
+  white-space: nowrap;
+  list-style: none;
+  font-size: clamp(9px, 0.61vw, 11px);
+}
+.route-preferences summary::-webkit-details-marker {
+  display: none;
+}
+.route-preference-menu {
+  position: absolute;
+  right: 0;
+  top: 23px;
+  width: 215px;
+  z-index: 20;
+  padding: 12px;
+  background: white;
+  border: 1px solid #e4e1db;
+  border-radius: 6px;
+  box-shadow: 0 4px 20px #30231220;
+  font-size: 11px;
+}
+.route-preference-menu > button,
+.route-preference-menu > label {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 0;
+  color: #6d6d6d;
+  font-size: 11px;
+}
+.directions-view .route-results {
+  display: block;
+  padding: 0;
+  margin: 0;
+  border-bottom: 5px solid #eee;
+  background: #fff;
+}
+.directions-view .route-option {
+  display: block;
+  position: relative;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #eeeeeb;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  background: white;
+  box-shadow: none;
+}
+.directions-view .route-option.active {
+  background: #fffaf0;
+  border-color: #eeeeeb;
+  border-left-color: #f2ba7d;
+}
+.route-option-select {
+  display: grid;
+  grid-template-columns: clamp(16px, 1.7vw, 27px) minmax(0, 1fr) auto;
+  gap: clamp(10px, 1vw, 17px);
+  width: 100%;
+  padding: clamp(13px, 1.2vw, 22px) clamp(16px, 1.5vw, 28px)
+    clamp(12px, 1.1vw, 20px) clamp(14px, 1.25vw, 24px);
+  text-align: left;
+  background: none;
+  color: #7c7c7c;
+}
+.directions-view .route-option .route-option-icon {
+  display: block;
+  color: #555;
+  padding-top: 1px;
+}
+.directions-view .route-option .route-option-description {
+  display: block;
+  min-width: 0;
+  font-size: clamp(9px, 0.65vw, 12px);
+  line-height: 1.45;
+}
+.directions-view .route-option .route-option-description strong {
+  display: block;
+  font-family: "Inter Variable", Inter, sans-serif;
+  font-size: clamp(9px, 0.65vw, 12px);
+  font-weight: 400;
+  line-height: 1.5;
+  color: #777;
+}
+.directions-view .route-option .route-option-description small {
+  display: block;
+  margin-top: 4px;
+  font-family: "Inter Variable", Inter, sans-serif;
+  font-size: clamp(8px, 0.58vw, 11px);
+  line-height: 1.5;
+  color: #999;
+}
+.directions-view .route-option .route-option-measures {
+  display: block;
+  white-space: nowrap;
+  text-align: right;
+  font-family: "Inter Variable", Inter, sans-serif;
+  font-size: clamp(9px, 0.65vw, 12px);
+  line-height: 1.5;
+}
+.directions-view .route-option .route-option-measures strong {
+  display: block;
+  font-size: clamp(9px, 0.65vw, 12px);
+  font-weight: 500;
+  color: #fa7734;
+  line-height: 1.5;
+}
+.directions-view .route-option .route-option-measures small {
+  display: block;
+  font-size: clamp(8px, 0.58vw, 11px);
+  font-weight: 400;
+  margin-top: 5px;
+  color: #9b9b9b;
+}
+.route-details-link {
+  margin: 0 0 clamp(11px, 1vw, 18px) clamp(48px, 4.1vw, 78px);
+  padding: 0;
+  background: none;
+  color: #ff7c34;
+  font-family: "Inter Variable", Inter, sans-serif;
+  font-size: clamp(9px, 0.65vw, 12px);
+  line-height: 1.4;
+}
+.directions-view .route-detail-body {
+  padding: 0 clamp(16px, 1.5vw, 28px) 17px;
+  font-size: 11px;
+}
+.directions-view .route-steps {
+  padding: 0 0 0 14px;
+  margin: 12px 0;
+}
+.directions-view .route-steps li {
+  padding: 9px 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #7d7d7d;
+}
+.directions-view .navigation-start-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  width: 100%;
+  margin: 12px 0;
+  border: 0;
+  border-radius: 4px;
+  background: #ff944f;
+  color: #fff;
+  font-size: 11px;
+}
+.directions-view .route-recent {
+  padding: 15px clamp(16px, 1.5vw, 28px);
+  border: 0;
+  margin: 0;
+  color: #999;
+  font-size: 10px;
+}
+.directions-view .route-recent > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.directions-view .route-recent h3 {
+  font-size: 10px;
+  font-weight: 500;
+  color: #888;
+  margin: 0;
+}
+.directions-view .route-recent > div {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  border-bottom: 1px solid #f2f2ee;
+}
+.directions-view .route-recent button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 0;
+  font-size: 10px;
+  color: #999;
+  line-height: 1.5;
+}
+.directions-view .route-recent > div > button:first-child {
+  flex: 1;
+  text-align: left;
+}
+.directions-view .route-recent p {
+  font-size: 10px;
+  line-height: 1.7;
+}
+.route-loading {
+  margin: 0;
+  padding: 14px 24px;
+  color: #999;
+  font-size: 11px;
+}
+.directions-view .route-error {
+  margin: 12px 20px;
+  font-size: 11px;
+  padding: 10px;
+  line-height: 1.7;
+}
+.directions-view .map-app-topbar,
+.directions-view .map-app-credit,
+.directions-view .map-route-summary {
+  display: none;
+}
+.directions-view .map-app-map .map-controls {
+  right: 13px;
+  bottom: 20px;
+  border-radius: 3px;
+  gap: 0;
+}
+.directions-view .map-app-map .route-place-label {
+  display: none;
+}
+.directions-view .map-app-map .route-place-marker {
+  transform: none;
+}
+.directions-view .map-app-map .route-place-dot {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  background: white;
+  border: 2px solid #3928db;
+  box-shadow: 0 0 0 1px white;
+  border-radius: 50%;
+  color: transparent;
+  font-size: 0;
+}
+.directions-view .map-app-map .is-destination .route-place-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #ed4d38;
+  border: 2px solid white;
+  box-shadow: 0 1px 4px #68190c44;
+}
+.directions-view .map-app-map .map-pin {
+  background: #ed4d38;
+}
+.directions-view .map-app-map .route-time-badge {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 7px;
+  background: #3424e9;
+  border: 1px solid white;
+  border-radius: 3px;
+  box-shadow: 0 1px 5px #3424e944;
+  font-family: "Inter Variable", Inter, sans-serif;
+  color: white;
+  white-space: nowrap;
+}
+.directions-view .map-app-map .route-time-badge strong {
+  font-size: 11px;
+  color: white;
+  line-height: 1.2;
+}
+.directions-view .map-app-map .route-time-badge span {
+  font-size: 9px;
+  color: white;
+  margin-top: 2px;
+}
+.directions-view.sidebar-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+@media (max-width: 760px) {
+  .place-map-app.directions-view {
+    --directions-width: 330px;
+    grid-template-columns: var(--directions-width) minmax(0, 1fr);
+  }
+  .directions-view .map-app-sidebar {
+    width: var(--directions-width);
+    height: 100%;
+    max-height: none;
+    position: relative;
+    inset: auto;
+  }
+  .directions-view .map-app-sidebar .directions-panel {
+    max-height: none;
+  }
+  .directions-view .map-app-sidebar-body {
+    max-height: none;
+  }
+  .directions-view .map-app-search {
+    padding: 12px 15px 0;
+  }
+  .directions-view .map-app-search > form {
+    height: 32px;
+  }
+  .directions-editor {
+    padding-inline: 15px;
+  }
+  .directions-transport-header {
+    min-height: 50px;
+  }
+  .directions-view .route-field .ant-select {
+    height: 31px;
+    font-size: 11px;
+  }
+  .directions-view .route-option .route-option-description strong,
+  .directions-view .route-option .route-option-measures strong {
+    font-size: 11px;
+  }
+  .directions-view .route-option .route-option-description small,
+  .directions-view .route-option .route-option-measures small {
+    font-size: 10px;
+  }
+}
+@media (max-width: 520px) {
+  .place-map-app.directions-view {
+    display: block;
+  }
+  .directions-view .map-app-sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 12;
+    width: min(320px, calc(100vw - 45px));
+    transition: transform 0.18s;
+  }
+  .directions-view.sidebar-collapsed .map-app-sidebar {
+    display: flex;
+    transform: translateX(-100%);
+  }
+  .directions-view .map-app-map {
+    position: absolute;
+    inset: 0;
+  }
+  .directions-view .map-sidebar-toggle {
+    left: min(320px, calc(100vw - 45px));
+  }
+  .directions-view.sidebar-collapsed .map-sidebar-toggle {
+    left: 0;
+  }
+}
+
+.directions-view .map-app-search > form {
+  height: clamp(28px, 2.5vw, 42px);
+}
+.directions-view .map-app-search form > button[aria-label="Tìm kiếm"] {
+  color: #ff9800;
+}
+.directions-transport-header {
+  min-height: clamp(40px, 3.5vw, 66px);
+}
+.directions-view .route-field .ant-select {
+  height: clamp(24px, 2vw, 35px);
+  border-radius: 1px !important;
+  border-color: #d5d5d5;
+}
+.directions-view .route-field .ant-select-focused {
+  box-shadow: none;
+}
+.route-add-stop {
+  margin-bottom: clamp(15px, 1.4vw, 25px);
+}
+.route-preferences > span {
+  padding-block: 2px;
+}
+@media (max-width: 760px) {
+  .directions-view .map-app-search > form {
+    height: 32px;
+  }
+  .directions-transport-header {
+    min-height: 48px;
+  }
+  .directions-view .route-field .ant-select {
+    height: 30px;
+  }
+}
+
+/* Keep swap separate from the remove control when an intermediate stop is present. */
+.directions-view .route-point-list:has(.route-stop) .route-swap {
+  top: 4px;
+}
+
+/* Reference toolbar: filled silhouettes, compact peach selection, circled add-stop. */
+.directions-view .travel-modes{gap:4px}
+.directions-view .travel-modes button{min-width:40px;gap:3px}
+.directions-view .travel-modes button>span{width:44px;height:28px;border-radius:18px}
+.directions-view .travel-modes button>span>svg{width:20px;height:20px}
+.directions-view .travel-modes button.active>span{background:#efbf8d}
+.directions-view .travel-modes button.unavailable-mode{cursor:not-allowed;opacity:1;color:#111}
+.directions-view .travel-modes button.unavailable-mode:last-child{opacity:.2}
+.directions-view .travel-modes button.unavailable-mode:hover{background:none}
+.directions-view .travel-modes button:disabled{transform:none}
+.directions-view .directions-close svg{width:24px;height:24px;stroke-width:2}
+.directions-view .route-add-stop>svg{width:20px;height:20px;padding:0;border:0;box-sizing:border-box;stroke-width:2}
+.directions-view .route-swap svg{width:20px;height:20px;stroke-width:2.1}
+.directions-view .route-field-symbol>svg{stroke-width:2}
+.directions-view .route-preferences>span{gap:10px;border-radius:4px;padding:5px 9px;background:#f0eeeb;border:1px solid #bcbab6}
+.directions-view .route-preferences>span>svg{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid #222}
+
+/* Search is a standalone pill; do not inherit the old sidebar divider. */
+.directions-view .map-app-search{border-bottom:0;box-shadow:none}
+
+.directions-view .map-app-search .directions-search-arrow{width:21px;height:21px;color:#ff9800;fill:currentColor;stroke:none;overflow:visible;flex-shrink:0}
+
+.route-place-suggestion{display:flex;flex-direction:column;gap:3px;white-space:normal;line-height:1.45}.route-place-suggestion strong{font-size:13px;font-weight:600}.route-place-suggestion small{font-size:11px;color:#8c8274}

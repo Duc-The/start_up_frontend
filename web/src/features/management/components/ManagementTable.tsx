@@ -80,6 +80,7 @@ export default function ManagementTable({
                   {String(
                     row.name ||
                       row.displayName ||
+                      row.fullName ||
                       row.orderId ||
                       row.originalFilename ||
                       row.targetType ||
@@ -98,6 +99,15 @@ export default function ManagementTable({
             key: "info",
             render: (_, row) =>
               String(
+                (row.placeName &&
+                  row.placeName +
+                    " · " +
+                    new Date(String(row.visitDate) + "T00:00:00").toLocaleDateString("vi-VN") +
+                    " " +
+                    row.timeSlot +
+                    " · " +
+                    row.participants +
+                    " người") ||
                 row.details?.address ||
                   row.details?.description ||
                   row.altText ||

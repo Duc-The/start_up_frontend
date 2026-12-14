@@ -1,5 +1,6 @@
 import ManagementHeader from "@/features/management/components/ManagementHeader"
-import { Leaf, LogOut } from "lucide-react"
+import { LogOut } from "lucide-react"
+import { LOGO_URL } from "@/lib/brand"
 
 import { Toaster } from "sonner"
 
@@ -37,9 +38,7 @@ export default function DashboardLayout({
       <Toaster richColors position="top-right" />
       <aside className={"mg-sidebar " + (mobile ? "mg-open" : "")}>
         <a href="/" className="mg-brand">
-          <span>
-            <Leaf />
-          </span>
+          <img src={LOGO_URL} alt="" className="mg-brand-logo" />
           OCOP<span className="mg-orange">GO</span>
         </a>
         <div className="mg-workspace">

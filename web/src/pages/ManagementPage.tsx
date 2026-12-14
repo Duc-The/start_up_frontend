@@ -1,6 +1,6 @@
 import { Leaf, Plus, ArrowUpRight } from "lucide-react"
 
-import AuthDialog from "@/features/auth/components/AuthDialog"
+import { Link, useLocation } from "react-router-dom"
 
 import defaults from "@/features/management/config/forms.json"
 
@@ -15,15 +15,16 @@ import ManagementOverview from "@/features/management/components/ManagementOverv
 
 import ManagementResourceList from "@/features/management/components/ManagementResourceList"
 
+import DatasetImportWorkspace from "@/features/dataset-import/components/DatasetImportWorkspace"
+
 export default function ManagementPage() {
+  const location = useLocation()
   const workspace = useManagementWorkspace()
   const {
     user,
     section,
     editor,
     setEditor,
-    login,
-    setLogin,
     admin,
     allowed,
     current,
@@ -44,11 +45,10 @@ export default function ManagementPage() {
             ? "Tài khoản của bạn chưa có quyền quản lý."
             : "Đăng nhập để quản lý sản phẩm, địa điểm và những hành trình địa phương."}
         </p>
-        <button onClick={() => setLogin(true)}>
+        <Link to="/login" state={{ from: location.pathname + location.search }}>
           Đăng nhập tài khoản quản lý <ArrowUpRight size={18} />
-        </button>
+        </Link>
         <a href="/">Về trang khám phá</a>
-        {login && <AuthDialog onClose={() => setLogin(false)} />}
       </div>
     )
   return (
@@ -64,7 +64,9 @@ export default function ManagementPage() {
             <p>
               {section === "dashboard"
                 ? "Một nơi để chăm chút sản phẩm và những hành trình mang bản sắc địa phương."
-                : "Quản lý thông tin, theo dõi trạng thái và cập nhật nội dung của bạn."}
+                : section === "imports/dataset"
+                  ? "Tải file DATASET.xlsx, sửa các dòng lỗi, tải ảnh và video, rồi nhập tất cả vào hệ thống một lần."
+                  : "Quản lý thông tin, theo dõi trạng thái và cập nhật nội dung của bạn."}
             </p>
           </div>
           {createAllowed && (
@@ -97,6 +99,12 @@ export default function ManagementPage() {
         </div>
         {section === "dashboard" ? (
           <ManagementOverview workspace={workspace} />
+        ) : section === "imports/dataset" ? (
+          admin ? (
+            <DatasetImportWorkspace />
+          ) : (
+            <p>Chỉ quản trị viên được nhập dữ liệu hàng loạt.</p>
+          )
         ) : (
           <ManagementResourceList workspace={workspace} />
         )}

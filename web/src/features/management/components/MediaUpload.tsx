@@ -16,6 +16,8 @@ import { base } from "../config/managementConfig"
 export default function MediaUpload({
   onDone,
   businessId,
+  adminOwned = false,
+  lockedReason,
   imagesOnly = false,
   onUploaded,
   onBusyChange,
@@ -24,6 +26,10 @@ export default function MediaUpload({
   disabled?: boolean
   onDone?: () => unknown
   businessId?: string
+  /** Upload as an Admin-owned file (no business); hides the business picker. */
+  adminOwned?: boolean
+  /** Why the button is locked, shown under it. */
+  lockedReason?: string
   imagesOnly?: boolean
   onUploaded?: (asset: Row) => void
   onBusyChange?: (busy: boolean) => void
@@ -33,11 +39,12 @@ export default function MediaUpload({
   const [error, setError] = useState("")
   const queryClient = useQueryClient()
   const owner = businessId || business
+  const ready = !!owner || adminOwned
   const companies = useQuery({
     queryKey: ["management", "business-options"],
     queryFn: () =>
       managementApi<PageData<Choice>>(base + "businesses?size=100"),
-    enabled: !businessId,
+    enabled: !businessId && !adminOwned && !lockedReason,
   })
   async function upload(file: File) {
     if (busy || disabled) return
@@ -46,7 +53,8 @@ export default function MediaUpload({
     setError("")
     try {
       const asset = await uploadCloudinary(file, {
-        businessId: owner,
+        businessId: owner || undefined,
+        adminOwned: adminOwned && !owner,
         imagesOnly,
       })
       onUploaded?.(asset)
@@ -71,9 +79,10 @@ export default function MediaUpload({
       <Images size={26} />
       <div>
         <strong>{imagesOnly ? "Thêm ảnh" : "Thêm ảnh hoặc video"}</strong>
-        <p>Ảnh tối đa 10 MB{!imagesOnly && " · Video tối đa 200 MB"}</p>
+        <p>Ảnh tối đa 10 MB{!imagesOnly && ", video tối đa 200 MB"}.</p>
+        {lockedReason && <p className="mg-upload-locked">{lockedReason}</p>}
       </div>
-      {!businessId && (
+      {!businessId && !adminOwned && !lockedReason && (
         <SearchableSelect
           className="mg-upload-select"
           label="Cơ sở sở hữu tài nguyên"
@@ -98,7 +107,7 @@ export default function MediaUpload({
         <input
           className="mg-file-input"
           aria-label={imagesOnly ? "Tải ảnh lên" : "Tải ảnh hoặc video lên"}
-          disabled={!owner || busy || disabled}
+          disabled={!ready || busy || disabled || !!lockedReason}
           type="file"
           accept={imagesOnly ? IMAGE_ACCEPT : MEDIA_ACCEPT}
           onChange={(e) => {

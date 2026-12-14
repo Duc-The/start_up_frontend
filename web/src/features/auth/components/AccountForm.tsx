@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Link, useLocation, useNavigate } from "react-router-dom"
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom"
 import {
   Eye,
   EyeOff,
@@ -15,6 +15,7 @@ import {
 import { useAuthForm } from "../hooks/useAuthForm"
 import { savedSession } from "@/stores/authStore"
 import { authDestination } from "../utils/authRedirect"
+import { useAuth } from "../hooks/useAuth"
 export default function AccountForm({ mode }: { mode: "login" | "register" }) {
   const registration = mode === "register",
     navigate = useNavigate(),
@@ -28,19 +29,42 @@ export default function AccountForm({ mode }: { mode: "login" | "register" }) {
   const { form, submit, error, busy } = useAuthForm(
     registration,
     () =>
-      navigate(authDestination(savedSession()?.user.roles || [], state?.from), {
-        replace: true,
-      }),
+      navigate(
+        authDestination(
+          savedSession()?.user.roles || [],
+          state?.from || new URLSearchParams(location.search).get("returnTo")
+        ),
+        {
+          replace: true,
+        }
+      ),
     (email) =>
       navigate("/login", {
         replace: true,
-        state: { registered: true, email, from: state?.from },
+        state: {
+          registered: true,
+          email,
+          from:
+            state?.from || new URLSearchParams(location.search).get("returnTo"),
+        },
       })
   )
   const { errors } = form.formState
+  const user = useAuth()
   useEffect(() => {
     if (state?.email) form.setValue("email", state.email)
   }, [form, state?.email])
+  // Already signed in (for example from another tab): go to the right space.
+  if (user && !form.formState.isSubmitting)
+    return (
+      <Navigate
+        replace
+        to={authDestination(
+          user.roles,
+          state?.from || new URLSearchParams(location.search).get("returnTo")
+        )}
+      />
+    )
   return (
     <>
       <div className="account-form-heading">
@@ -194,7 +218,11 @@ export default function AccountForm({ mode }: { mode: "login" | "register" }) {
         {registration ? "Bạn đã có tài khoản?" : "Chưa có tài khoản OCOP GO?"}{" "}
         <Link
           to={registration ? "/login" : "/register"}
-          state={{ from: state?.from }}
+          state={{
+            from:
+              state?.from ||
+              new URLSearchParams(location.search).get("returnTo"),
+          }}
         >
           {registration ? "Đăng nhập ngay" : "Đăng ký miễn phí"}
           <ArrowUpRight size={14} />

@@ -6,7 +6,7 @@ const common = {
   className: "mg-confirm-modal",
   okText: "Xác nhận",
   cancelText: "Hủy",
-  okButtonProps: { style: { background: "#206641", borderColor: "#206641" } },
+  okButtonProps: { style: { background: "#fd9401", borderColor: "#fd9401" } },
   width: 440,
 }
 export function confirmManagementAction(
@@ -19,7 +19,7 @@ export function confirmManagementAction(
       ...common,
       title,
       content: <p className="mg-confirm-description">{description}</p>,
-      icon: <CircleHelp color="#397c51" size={24} />,
+      icon: <CircleHelp color="#fd9401" size={24} />,
       okText,
       onOk: () => resolve(true),
       onCancel: () => resolve(false),
@@ -33,7 +33,7 @@ export function requestManagementReason(title: string): Promise<string | null> {
     Modal.confirm({
       ...common,
       title,
-      icon: <MessageSquareText color="#397c51" size={24} />,
+      icon: <MessageSquareText color="#fd9401" size={24} />,
       content: (
         <label className="mg-reason-field">
           Lý do

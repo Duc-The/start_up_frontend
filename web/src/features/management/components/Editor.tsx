@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useEditorMedia } from "../hooks/useEditorMedia"
 import { saveEditorRecord } from "../api/saveEditorRecord"
 import { normalizeCatalogCode } from "@/utils/catalogCode"
+import { slugify } from "@/utils/slugify"
 import { Modal, ConfigProvider } from "antd"
 import viVN from "antd/locale/vi_VN"
 import { antdTheme } from "@/lib/antdTheme"
@@ -12,7 +13,7 @@ import {
 import { navigation } from "../config/managementConfig"
 import { requestManagementReason } from "@/components/common/managementDialogs"
 import SearchableSelect from "@/components/common/SearchableSelect"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
 import { useQuery } from "@tanstack/react-query"
 
@@ -29,6 +30,7 @@ import type { Row, Choice } from "@/features/management/types"
 
 import {
   words,
+  statuses,
   contentTypes,
   base,
 } from "@/features/management/config/managementConfig"
@@ -38,6 +40,9 @@ import Attachments from "./Attachments"
 import OperationalControls from "./OperationalControls"
 
 import Field from "./Field"
+
+import TourStops, { type StopDraft } from "./TourStops"
+import { saveTourStops, useTourStops } from "../hooks/useTourStops"
 
 export default function Editor({
   section,
@@ -65,6 +70,9 @@ export default function Editor({
             parentId: row.parentId || null,
             sortOrder: row.sortOrder || 0,
             active: row.active ?? true,
+            introduction: row.introduction || "",
+            history: row.history || "",
+            productionProcess: row.productionProcess || "",
           }
         : { ...row.details }
     ),
@@ -72,6 +80,25 @@ export default function Editor({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("")
   const media = useEditorMedia(section, record, form)
+  // Tour stops are edited here and saved together with the tour by "Lưu thay đổi".
+  const tourStops = useTourStops(
+    section === "tours" && record.id ? record.id : undefined
+  )
+  const [stopDraft, setStopDraft] = useState<StopDraft[] | null>(null)
+  const loadedStops = useMemo<StopDraft[]>(
+    () =>
+      (tourStops.data || []).map((s) => ({
+        poiId: s.poiId,
+        name: s.name,
+        minutes: s.visitDurationMinutes,
+        visible: s.visible,
+      })),
+    [tourStops.data]
+  )
+  const stops = stopDraft ?? loadedStops
+  const stopsDirty =
+    stopDraft !== null &&
+    JSON.stringify(stopDraft) !== JSON.stringify(loadedStops)
   const savingDisabled =
     busy ||
     uploadBusy ||
@@ -82,27 +109,50 @@ export default function Editor({
     queryKey: ["management", "choices", section],
     enabled: section !== "catalogs/areas",
     queryFn: async () => {
+      // The API pages at 100, so read every page: a choice past the first
+      // page could otherwise never be picked.
+      const everything = async (resource: string) => {
+        const items: Choice[] = []
+        for (let page = 0; ; page++) {
+          const data = await managementApi<PageData<Choice>>(
+            base + resource + "?size=100&page=" + page
+          )
+          items.push(...data.items)
+          if (!data.items.length || items.length >= data.total) return items
+        }
+      }
       const [filters, businesses, pois, products] = await Promise.all([
         managementApi<Record<string, Choice[]>>("/home/filters"),
-        managementApi<PageData<Choice>>(base + "businesses?size=100"),
-        managementApi<PageData<Choice>>(base + "pois?size=100"),
-        managementApi<PageData<Choice>>(base + "products?size=100"),
+        everything("businesses"),
+        everything("pois"),
+        everything("products"),
       ])
-      return {
-        ...filters,
-        businesses: businesses.items,
-        pois: pois.items,
-        products: products.items,
-      }
+      return { ...filters, businesses, pois, products }
     },
   })
   const editable =
     (!!row.details || (section.startsWith("catalogs/") && admin)) &&
     (section !== "businesses" || admin || !!row.id)
+  // The slug follows the name until someone edits the slug by hand.
   const change = (key: string, value: unknown) =>
-    setForm((f) => ({ ...f, [key]: value }))
+    setForm((f) => {
+      const next = { ...f, [key]: value }
+      if (
+        key === "name" &&
+        "slug" in f &&
+        (!f.slug || f.slug === slugify(String(f.name || "")))
+      )
+        next.slug = slugify(String(value || ""))
+      return next
+    })
   async function save() {
     if (savingDisabled) return
+    if (section === "tours" && stopsDirty && stopDraft?.length === 0) {
+      setError(
+        "Tour cần ít nhất 1 điểm dừng. Thêm lại một địa điểm trước khi lưu."
+      )
+      return
+    }
     const missing = (requiredFields[section] || []).filter(
       (key) =>
         form[key] === null ||
@@ -144,16 +194,54 @@ export default function Editor({
         )
       if (section === "certifications" && body.type === "OTHER")
         delete (body as Record<string, unknown>).ocopStars
-      await saveEditorRecord({
+      if (section === "certifications") {
+        // A certification belongs to one product or one place; the other stays empty.
+        for (const key of ["productId", "poiId"])
+          if (!body[key]) body[key] = null
+        if (!body.productId && !body.poiId)
+          throw new Error(
+            "Chọn sản phẩm (chứng nhận OCOP) hoặc địa điểm (chứng nhận khác) cho chứng nhận này."
+          )
+        if (body.productId && body.poiId)
+          throw new Error(
+            "Chứng nhận chỉ thuộc một nơi: chọn sản phẩm hoặc địa điểm, bỏ trống ô còn lại."
+          )
+      }
+      const saved = await saveEditorRecord({
         section,
         record,
         fields: body,
         mediaIds: media.dirty ? media.ids : undefined,
+        roles: media.dirty ? media.roles : undefined,
         onSaved: setRecord,
       })
+      if (section === "tours" && stopsDirty && stopDraft) {
+        try {
+          // Saving the tour and its media bumped the version: send the latest one.
+          const latest = await managementApi<Row>(base + "tours/" + saved.id)
+          const withStops = await saveTourStops(
+            saved.id,
+            latest.version,
+            stopDraft.map((x) => ({
+              poiId: x.poiId,
+              visitDurationMinutes: x.minutes,
+            }))
+          )
+          setRecord(withStops)
+          setStopDraft(null)
+        } catch (e) {
+          throw new Error(
+            "Đã lưu thông tin tour nhưng chưa lưu được điểm dừng: " +
+              (e instanceof Error ? e.message : "lỗi không xác định.") +
+              " Bấm Lưu thay đổi để thử lại.",
+            { cause: e }
+          )
+        }
+      }
       await Promise.all(
         [
           "management",
+          "discovery",
           "pois",
           "markers",
           "detail",
@@ -170,10 +258,15 @@ export default function Editor({
       )
       onDone()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Không lưu được dữ liệu")
+      const message = e instanceof Error ? e.message : "Không lưu được dữ liệu"
+      setError(
+        "slug" in form && /trùng/i.test(message)
+          ? "Đường dẫn ngắn này đã được dùng. Sửa ô Đường dẫn ngắn (ví dụ thêm -2 ở cuối) rồi lưu lại."
+          : message
+      )
       // A media failure may happen after the metadata was saved; refresh affected lists too.
       void Promise.all(
-        ["management", "pois", "markers", "detail"].map((key) =>
+        ["management", "discovery", "pois", "markers", "detail"].map((key) =>
           client.invalidateQueries({ queryKey: [key] })
         )
       )
@@ -183,7 +276,8 @@ export default function Editor({
   }
   const catalogFields = catalogFieldMap[section]
   const definition = navigation.find((item) => item.key === section)
-  const label = definition?.label.toLocaleLowerCase("vi") || "nội dung"
+  const label = definition?.label.toLocaleLowerCase("vi").replace(/ocop/g, "OCOP") ||
+    "nội dung"
   const title = editable
     ? (record.id ? "Chỉnh sửa " : "Thêm ") + label
     : "Chi tiết " + label
@@ -277,13 +371,16 @@ export default function Editor({
                     <Field
                       key={k}
                       name={k}
+                      section={section}
                       onUploadBusyChange={setUploadBusy}
                       label={
                         k === "active"
                           ? "Trạng thái"
                           : k === "code" && section === "catalogs/areas"
                             ? "Mã khu vực"
-                            : undefined
+                            : k === "featured" && section === "products"
+                              ? "Sản phẩm nổi bật"
+                              : undefined
                       }
                       required={(requiredFields[section] || []).includes(k)}
                       parentOptions={
@@ -301,18 +398,33 @@ export default function Editor({
           ) : (
             <dl>
               {Object.entries(row)
-                .filter(([k]) => k !== "id")
+                // Internal ids mean nothing to a reader.
+                .filter(([k]) => k !== "id" && !k.endsWith("Id"))
                 .map(([k, v]) => (
                   <div key={k}>
                     <dt>{words[k] || k}</dt>
                     <dd>
-                      {typeof v === "object"
+                      {typeof v === "object" && v !== null
                         ? JSON.stringify(v)
-                        : String(v ?? "—")}
+                        : k === "createdAt" && typeof v === "string"
+                          ? new Date(v).toLocaleString("vi-VN")
+                          : typeof v === "string" && /^d{4}-d{2}-d{2}$/.test(v)
+                            ? new Date(v + "T00:00:00").toLocaleDateString("vi-VN")
+                          : statuses[String(v)] || String(v ?? "—")}
                     </dd>
                   </div>
                 ))}
             </dl>
+          )}
+          {section === "tours" && editable && (
+            <TourStops
+              stops={stops}
+              loading={!!record.id && tourStops.isPending}
+              error={tourStops.isError}
+              onRetry={() => void tourStops.refetch()}
+              onChange={setStopDraft}
+              disabled={busy || uploadBusy}
+            />
           )}
           {section === "users" && admin && (
             <label>

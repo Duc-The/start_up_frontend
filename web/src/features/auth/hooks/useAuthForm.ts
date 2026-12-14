@@ -28,15 +28,32 @@ export function useAuthForm(
     setSuccess("")
     try {
       if (isRegister) {
-        await authApi.register({
-          email: fields.email,
+        const credentials = {
+          email: fields.email.trim(),
           password: fields.password,
+        }
+        await authApi.register({
+          ...credentials,
           displayName: fields.displayName?.trim() || "",
         })
-        onRegistered(fields.email)
-        setSuccess("Đăng ký thành công. Bạn có thể đăng nhập ngay.")
+        // The account exists now: sign in straight away. If that step fails, the
+        // login page opens with the email filled in and a success notice.
+        const session = await authApi.login(credentials).catch(() => null)
+        if (session) {
+          saveSession(session)
+          void client.invalidateQueries()
+          onClose()
+        } else {
+          onRegistered(fields.email)
+          setSuccess("Đăng ký thành công. Bạn có thể đăng nhập ngay.")
+        }
       } else {
-        saveSession(await authApi.login(fields))
+        saveSession(
+          await authApi.login({
+            email: fields.email.trim(),
+            password: fields.password,
+          })
+        )
         void client.invalidateQueries()
         onClose()
       }

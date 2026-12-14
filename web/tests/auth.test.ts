@@ -133,12 +133,26 @@ describe("Account page navigation", () => {
   it("routes each role to its workspace", () => {
     expect(authDestination(["ADMIN"])).toBe("/admin")
     expect(authDestination(["PARTNER"])).toBe("/partner")
-    expect(authDestination(["CUSTOMER"])).toBe("/")
+    expect(authDestination(["CUSTOMER"])).toBe("/map/")
+  })
+  it("sends managers to their portal even when they signed in from the map", () => {
+    expect(authDestination(["ADMIN"], "/map/?poi=1")).toBe("/admin")
+    expect(authDestination(["PARTNER"], "/map/")).toBe("/partner")
+    expect(authDestination(["ADMIN"], "/admin/products")).toBe(
+      "/admin/products"
+    )
+    expect(authDestination(["ADMIN"], "/management")).toBe("/management")
+    expect(authDestination(["PARTNER"], "/partner/pois")).toBe("/partner/pois")
+  })
+  it("returns customers to the page they came from", () => {
+    expect(authDestination(["CUSTOMER"], "/map/?poi=1")).toBe("/map/?poi=1")
+    expect(authDestination(["CUSTOMER"], "/admin")).toBe("/map/")
+    expect(authDestination(["CUSTOMER"], "/partner")).toBe("/map/")
   })
   it("rejects external destinations and unauthorized admin routes", () => {
-    expect(authDestination(["CUSTOMER"], "//external.example")).toBe("/")
+    expect(authDestination(["CUSTOMER"], "//external.example")).toBe("/map/")
     expect(authDestination(["PARTNER"], "/admin")).toBe("/partner")
-    expect(authDestination(["CUSTOMER"], "/login")).toBe("/")
+    expect(authDestination(["CUSTOMER"], "/login")).toBe("/map/")
   })
   it("requires matching confirmation for registration", () => {
     const base = {

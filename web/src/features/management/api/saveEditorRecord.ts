@@ -7,12 +7,15 @@ export async function saveEditorRecord({
   record,
   fields,
   mediaIds,
+  roles,
   onSaved,
 }: {
   section: string
   record: Row
   fields: Record<string, unknown>
   mediaIds?: string[]
+  /** One role per media id (story files); left out, files keep their roles. */
+  roles?: string[]
   onSaved: (saved: Row) => void
 }): Promise<Row> {
   const saved = await managementApi<Row>(
@@ -31,7 +34,7 @@ export async function saveEditorRecord({
     try {
       await managementApi(base + section + "/" + saved.id + "/media", {
         method: "PUT",
-        body: JSON.stringify({ version: saved.version, mediaIds }),
+        body: JSON.stringify({ version: saved.version, mediaIds, roles }),
       })
     } catch (error) {
       const reason =

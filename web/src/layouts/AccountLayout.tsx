@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, Compass, MapPin, ArrowUpRight } from "lucide-react"
+import { ArrowLeft, MapPin, ArrowUpRight } from "lucide-react"
+import { LOGO_URL } from "@/lib/brand"
 import namO from "@/assets/images/auth-nam-o.jpg"
 import baLieu from "@/assets/images/auth-ba-lieu.jpg"
 import "@/assets/styles/account.css"
@@ -16,9 +17,7 @@ export default function AccountLayout({
     <div className={"account-page " + (register ? "account-register" : "")}>
       <aside className="account-story">
         <Link className="account-brand" to="/" aria-label="OCOP GO — Trang chủ">
-          <span>
-            <Compass size={28} />
-          </span>
+          <img src={LOGO_URL} alt="" className="account-brand-logo" />
           OCOP<span>GO</span>
         </Link>
         <div className="account-story-heading">

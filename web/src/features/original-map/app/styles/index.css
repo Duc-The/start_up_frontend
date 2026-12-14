@@ -1,0 +1,103 @@
+@import "@fontsource-variable/inter";
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /*
+   * Same sidebar width as the rest of the site (--ocop-sidebar-w in the main app): this page
+   * runs in an iframe beside the 76px rail, so 100vw here is the viewport minus the rail.
+   */
+  --ocop-sidebar-w: clamp(280px, calc((100vw + 76px) * 0.24), 440px);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+
+  --radius: 0.625rem;
+}
+
+
+[data-slot="collapsible-content"] {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+  transition: height 250ms ease-out;
+}
+
+[data-slot="collapsible-content"][data-starting-style],
+[data-slot="collapsible-content"][data-ending-style] {
+  height: 0;
+}
+
+@theme inline {
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-border: var(--border);
+  --color-input: var(--input);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --radius-md: var(--radius);
+
+  --font-sans: "Inter Variable", Inter, sans-serif;
+  --font-display: "Inter Variable", Inter, sans-serif;
+  --font-mono: "Inter Variable", Inter, sans-serif;
+  --font-serif: "Inter Variable", Inter, sans-serif;
+}
+
+
+@layer base {
+
+  * {
+    @apply border-border;
+  }
+
+
+  html,
+  body,
+  #root {
+
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+
+  }
+
+
+  body {
+
+    @apply bg-background text-foreground font-sans;
+
+  }
+
+}
+
+@layer utilities {
+
+  /* Hide the visual scrollbar while keeping scrolling fully functional.
+     Covers Chromium/WebKit (::-webkit-scrollbar), Firefox (scrollbar-width),
+     and IE/Edge Legacy (-ms-overflow-style). */
+  .scrollbar-hidden {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-hidden::-webkit-scrollbar {
+    display: none;
+  }
+
+}

@@ -40,8 +40,7 @@ export function useManagementWorkspace() {
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(0),
     [status, setStatus] = useState(""),
-    [editor, setEditor] = useState<Row | null>(null),
-    [login, setLogin] = useState(false)
+    [editor, setEditor] = useState<Row | null>(null)
   const keyword = useDeferredValue(search)
   const admin = !!user?.roles.includes("ADMIN")
   const allowed = !!user && (admin || user.roles.includes("PARTNER"))
@@ -60,7 +59,8 @@ export function useManagementWorkspace() {
             status: status || undefined,
           })
       ),
-    enabled: allowed && section !== "dashboard",
+    // Sections with their own screen (not a resource list) load their own data.
+    enabled: allowed && section !== "dashboard" && !section.startsWith("imports/"),
   })
   const dashboard = useQuery({
     queryKey: ["management", "dashboard", user?.id],
@@ -68,7 +68,12 @@ export function useManagementWorkspace() {
       managementApi<{ counts: Record<string, number> }>(base + "dashboard"),
     enabled: allowed,
   })
-  const reload = () => client.invalidateQueries({ queryKey: ["management"] })
+  const reload = () =>
+    Promise.all(
+      ["management", "discovery", "pois", "markers", "detail", "filters"].map(
+        (key) => client.invalidateQueries({ queryKey: [key] })
+      )
+    )
   async function action(row: Row, operation: string) {
     try {
       let body: Record<string, unknown> = { version: row.version }
@@ -142,8 +147,6 @@ export function useManagementWorkspace() {
     setStatus,
     editor,
     setEditor,
-    login,
-    setLogin,
     mobile,
     setMobile,
     keyword,

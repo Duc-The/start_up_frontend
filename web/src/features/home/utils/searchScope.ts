@@ -36,6 +36,9 @@ export const recentKey = "ocop:recent-places:v1"
 export interface RecentPlace {
   id: string
   name: string
+  lat?: number
+  lng?: number
+  address?: string
 }
 export function readRecent(): RecentPlace[] {
   try {

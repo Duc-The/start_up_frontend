@@ -1,5 +1,6 @@
 import IconUpload from "./IconUpload"
 import { normalizeCatalogCode } from "@/utils/catalogCode"
+import { toLocalInput } from "@/utils/localDateTime"
 import { ConfigProvider, Switch } from "antd"
 import { antdTheme } from "@/lib/antdTheme"
 import SearchableSelect from "@/components/common/SearchableSelect"
@@ -11,8 +12,12 @@ import { words } from "@/features/management/config/managementConfig"
 function flatten(options: Choice[]): Choice[] {
   return options.flatMap((o) => [o, ...flatten(o.children || [])])
 }
+/** Highlight labels a product can carry in the "Sản phẩm nổi bật" block of its place story. */
+const PRODUCT_LABELS = ["Sản phẩm chủ đạo", "Sản phẩm bán chạy", "Sản phẩm mới"]
+
 export default function Field({
   name,
+  section,
   value,
   choices,
   change,
@@ -21,6 +26,8 @@ export default function Field({
   parentOptions,
   onUploadBusyChange,
 }: {
+  /** Management section, for fields whose wording depends on it (e.g. "featured"). */
+  section?: string
   onUploadBusyChange?: (busy: boolean) => void
   label?: string
   required?: boolean
@@ -138,45 +145,145 @@ export default function Field({
       mediaIds: string[]
     }[]
     return (
-      <fieldset>
-        <legend>Các phần câu chuyện</legend>
+      <fieldset className="mg-story-sections">
+        <legend>Quy trình sản xuất</legend>
+        <p className="mg-story-empty">
+          {sections.length === 0
+            ? "Chưa có bước nào. Thêm từng bước theo thứ tự, ví dụ “Chọn giống tốt và kiểm soát chất lượng”."
+            : "Các bước hiện theo thứ tự 01, 02, 03… ở mục Quy trình sản xuất của tab Câu chuyện. Video quy trình chọn ở phần Ảnh / video bên dưới."}
+        </p>
         {sections.map((s, i) => (
-          <div key={i}>
-            <input
-              aria-label="Tiêu đề phần"
-              placeholder="Tiêu đề phần"
-              value={s.heading}
-              onChange={(e) =>
-                change(
-                  sections.map((x, j) =>
-                    j === i ? { ...x, heading: e.target.value } : x
-                  )
-                )
-              }
-            />
-            <textarea
-              aria-label="Nội dung phần"
-              value={s.body}
-              onChange={(e) =>
-                change(
-                  sections.map((x, j) =>
-                    j === i ? { ...x, body: e.target.value } : x
-                  )
-                )
-              }
-            />
-            <button onClick={() => change(sections.filter((_, j) => j !== i))}>
-              Bỏ phần này
+          <div className="mg-story-section" key={i}>
+            <span className="mg-story-number" aria-hidden="true">
+              {i + 1}
+            </span>
+            <div className="mg-story-inputs">
+              <label>
+                <span className="mg-field-label">
+                  Tên bước {i + 1} (ví dụ: Thu hoạch)
+                  <b aria-label="bắt buộc"> *</b>
+                </span>
+                <input
+                  value={s.heading}
+                  onChange={(e) =>
+                    change(
+                      sections.map((x, j) =>
+                        j === i ? { ...x, heading: e.target.value } : x
+                      )
+                    )
+                  }
+                />
+              </label>
+              <label>
+                <span className="mg-field-label">
+                  Việc làm ở bước này — hiện trên trang (để trống thì hiện tên bước)
+                </span>
+                <textarea
+                  rows={2}
+                  value={s.body}
+                  onChange={(e) =>
+                    change(
+                      sections.map((x, j) =>
+                        j === i ? { ...x, body: e.target.value } : x
+                      )
+                    )
+                  }
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              className="mg-story-remove"
+              onClick={() => change(sections.filter((_, j) => j !== i))}
+            >
+              Bỏ bước này
             </button>
           </div>
         ))}
         <button
+          type="button"
+          className="mg-story-add"
           onClick={() =>
             change([...sections, { heading: "", body: "", mediaIds: [] }])
           }
         >
-          Thêm phần nội dung
+          + Thêm bước
         </button>
+      </fieldset>
+    )
+  }
+  if (name === "ticketPrices") {
+    const lines = (value as { label: string; priceVnd: number | null }[]) || []
+    const set = (next: typeof lines) => change(next)
+    return (
+      <fieldset className="mg-story-sections mg-ticket-prices">
+        <legend>Giá vé</legend>
+        <p className="mg-story-empty">
+          Hiện trên thẻ điểm dừng của lịch trình. Để trống giá nếu cần liên hệ,
+          nhập 0 nếu miễn phí.
+        </p>
+        {lines.map((t, i) => (
+          <div className="mg-ticket-row" key={i}>
+            <label>
+              <span className="mg-field-label">
+                Loại vé
+                <b aria-label="bắt buộc"> *</b>
+              </span>
+              <input
+                value={t.label}
+                placeholder="Người lớn"
+                onChange={(e) =>
+                  set(
+                    lines.map((x, j) =>
+                      j === i ? { ...x, label: e.target.value } : x
+                    )
+                  )
+                }
+              />
+            </label>
+            <label>
+              <span className="mg-field-label">Giá (đồng)</span>
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                value={t.priceVnd ?? ""}
+                placeholder="Liên hệ"
+                onChange={(e) =>
+                  set(
+                    lines.map((x, j) =>
+                      j === i
+                        ? {
+                            ...x,
+                            priceVnd:
+                              e.target.value === ""
+                                ? null
+                                : Math.max(0, Math.round(Number(e.target.value))),
+                          }
+                        : x
+                    )
+                  )
+                }
+              />
+            </label>
+            <button
+              type="button"
+              className="mg-story-remove"
+              onClick={() => set(lines.filter((_, j) => j !== i))}
+            >
+              Bỏ loại vé
+            </button>
+          </div>
+        ))}
+        {lines.length < 20 && (
+          <button
+            type="button"
+            className="mg-story-add"
+            onClick={() => set([...lines, { label: "", priceVnd: null }])}
+          >
+            + Thêm loại vé
+          </button>
+        )}
       </fieldset>
     )
   }
@@ -208,7 +315,19 @@ export default function Field({
               onChange={change}
             />
           </ConfigProvider>
-          <span>{value ? "Đang hoạt động" : "Tạm ngừng"}</span>
+          <span>
+            {name === "featured" && section === "products"
+              ? value
+                ? "Hiện ở mục Sản phẩm nổi bật của câu chuyện"
+                : "Không hiện ở mục Sản phẩm nổi bật"
+              : name === "featured"
+              ? value
+                ? "Hiện ở mục Trending Tour"
+                : "Không hiện ở mục Trending Tour"
+              : value
+                ? "Đang hoạt động"
+                : "Tạm ngừng"}
+          </span>
         </span>
       ) : refs[name] ? (
         Array.isArray(value) ? (
@@ -234,6 +353,34 @@ export default function Field({
             }))}
           />
         )
+      ) : name === "label" && section === "products" ? (
+        <SearchableSelect
+          label="Nhãn nổi bật"
+          value={String(value || "")}
+          placeholder="Không gắn nhãn"
+          onChange={(v) => change(v || "")}
+          options={[
+            ...new Set([
+              ...PRODUCT_LABELS,
+              ...(value ? [String(value)] : []),
+            ]),
+          ].map((l) => ({ value: l, label: l }))}
+        />
+      ) : name === "priceMaxVnd" ? (
+        <input
+          type="number"
+          min={0}
+          step={1000}
+          value={value == null ? "" : String(value)}
+          placeholder="Để trống nếu chỉ có một giá"
+          onChange={(e) =>
+            change(
+              e.target.value === ""
+                ? null
+                : Math.max(0, Math.round(Number(e.target.value)))
+            )
+          }
+        />
       ) : name === "type" ? (
         <SearchableSelect
           label="Loại chứng nhận"
@@ -245,7 +392,15 @@ export default function Field({
             { value: "OTHER", label: "Chứng nhận khác" },
           ]}
         />
-      ) : ["description", "introduction"].includes(name) ? (
+      ) : [
+          "description",
+          "introduction",
+          "history",
+          "productionProcess",
+          "story",
+          "founderStory",
+          "experience",
+        ].includes(name) ? (
         <textarea
           rows={5}
           value={String(value || "")}
@@ -263,9 +418,7 @@ export default function Field({
                   : "text"
           }
           value={
-            name.endsWith("At")
-              ? String(value ?? "").slice(0, 16)
-              : String(value ?? "")
+            name.endsWith("At") ? toLocalInput(value) : String(value ?? "")
           }
           onBlur={() => {
             if (name === "code")

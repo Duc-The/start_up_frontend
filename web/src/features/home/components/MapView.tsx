@@ -1,4 +1,5 @@
 import { routeCamera } from "../utils/searchScope"
+import { destinationPin } from "@/features/directions/utils/destinationPin"
 import { useEffect, useRef, useState } from "react"
 import {
   Layers,
@@ -13,6 +14,11 @@ import type { MapInstance, MarkerInstance, Position } from "@/lib/map4d"
 import type { Marker } from "@/features/pois/types"
 import type { Bounds } from "@/features/home/types"
 interface Props {
+  destinationMarkerId?: string
+  alternativePaths?: Position[][]
+  routeColor?: string
+  routeBadge?: { duration: string; distance: string }
+  showRouteMarkers?: boolean
   navigating?: boolean
   following?: boolean
   onUserPan?: () => void
@@ -23,6 +29,8 @@ interface Props {
   routePath?: Position[]
   routeOriginName?: string
   routeDestinationName?: string
+  /** Draw "Điểm đi / Điểm đến" markers at the route ends; off when numbered stops already mark them. */
+  routeEnds?: boolean
   selectedPoint?: Position
   selected?: string
   onSelect: (id: string) => void
@@ -31,7 +39,12 @@ interface Props {
   location?: Position
 }
 export default function MapView({
+  destinationMarkerId,
   markers,
+  showRouteMarkers = false,
+  routeColor = "#b56200",
+  routeBadge,
+  alternativePaths,
   navigating = false,
   following = true,
   onUserPan,
@@ -42,6 +55,7 @@ export default function MapView({
   routePath,
   routeOriginName,
   routeDestinationName,
+  routeEnds = true,
   selectedPoint,
   onSelect,
   onBounds,
@@ -112,36 +126,45 @@ export default function MapView({
   }, [retry])
   useEffect(() => {
     if (!ready || !map.current || !window.map4d) return
-    const points: MarkerInstance[] = (routePath?.length ? [] : markers).map(
-      (point) => {
-        const button = document.createElement("button")
-        button.className = "map-pin"
-        button.title = point.name
-        button.setAttribute("aria-label", point.name)
-        const factory = point.categories.some((c) =>
-          /sản xuất|vườn/i.test(c.name)
-        )
-        button.classList.toggle("green", factory)
-        button.textContent = factory
-          ? "♧"
-          : point.categories.some((c) => /bán|showroom/i.test(c.name))
-            ? "▣"
-            : "✦"
-        button.dataset.poiId = point.id
-        const marker = new window.map4d!.Marker({
-          position: { lat: point.lat, lng: point.lng },
-          title: point.name,
-          iconView: button.outerHTML,
-          anchor: { x: 0.5, y: 1 },
-          userInteractionEnabled: true,
-        })
-        marker.setUserData(point.id)
-        marker.setMap(map.current)
-        return marker
+    const points: MarkerInstance[] = (
+      routePath?.length && !showRouteMarkers ? [] : markers
+    ).map((point) => {
+      const button = document.createElement("button")
+      button.className = "map-pin"
+      button.title = point.name
+      button.setAttribute("aria-label", point.name)
+      const factory = point.categories.some((c) =>
+        /sản xuất|vườn/i.test(c.name)
+      )
+      button.classList.toggle("green", factory)
+      button.textContent = factory
+        ? "♧"
+        : point.categories.some((c) => /bán|showroom/i.test(c.name))
+          ? "▣"
+          : "✦"
+      if (point.order != null) {
+        button.textContent = String(point.order)
+        button.classList.add("itinerary-stop-pin")
       }
-    )
+      if (point.id === destinationMarkerId) {
+        button.className = "destination-map-pin"
+        button.innerHTML = destinationPin
+      }
+      button.dataset.poiId = point.id
+      const marker = new window.map4d!.Marker({
+        position: { lat: point.lat, lng: point.lng },
+        title: point.name,
+        iconView: button.outerHTML,
+        // Numbered stops are round and sit centred on the place; other pins point down at it.
+        anchor: { x: 0.5, y: point.order != null ? 0.5 : 1 },
+        userInteractionEnabled: true,
+      })
+      marker.setUserData(point.id)
+      marker.setMap(map.current)
+      return marker
+    })
     return () => points.forEach((point) => point.setMap(null))
-  }, [markers, ready, routePath?.length])
+  }, [markers, ready, routePath?.length, showRouteMarkers, destinationMarkerId])
   useEffect(() => {
     element.current
       ?.querySelectorAll<HTMLElement>("[data-poi-id]")
@@ -170,10 +193,27 @@ export default function MapView({
     return () => dot.setMap(null)
   }, [location, ready, navigating, locationHeading])
   useEffect(() => {
+    if (!ready || !map.current || !window.map4d || !alternativePaths?.length)
+      return
+    const lines = alternativePaths
+      .filter((path) => path.length > 1)
+      .map((path) => {
+        const line = new window.map4d!.Polyline({
+          path,
+          strokeColor: "#aba4fa",
+          strokeWidth: 4,
+          strokeOpacity: 0.85,
+        })
+        line.setMap(map.current)
+        return line
+      })
+    return () => lines.forEach((line) => line.setMap(null))
+  }, [ready, alternativePaths])
+  useEffect(() => {
     if (!ready || !map.current || !window.map4d || !routePath?.length) return
     const line = new window.map4d.Polyline({
       path: routePath,
-      strokeColor: "#216747",
+      strokeColor: routeColor,
       strokeWidth: 6,
       strokeOpacity: 0.9,
     })
@@ -183,7 +223,7 @@ export default function MapView({
       map.current.moveCamera(
         routeCamera(routePath, box.width, box.height, fullPage ? 0 : undefined)
       )
-    const ends = [routePath[0], routePath[routePath.length - 1]].map(
+    const ends = (routeEnds ? [routePath[0], routePath[routePath.length - 1]] : []).map(
       (point, i) => {
         const role = i === 0 ? "Điểm đi" : "Điểm đến"
         const name = (i === 0 ? routeOriginName : routeDestinationName) || role
@@ -192,8 +232,9 @@ export default function MapView({
           "route-place-marker " + (i === 0 ? "is-origin" : "is-destination")
         root.title = role + ": " + name
         const dot = document.createElement("span")
-        dot.className = "route-place-dot"
-        dot.textContent = i === 0 ? "●" : "⚑"
+        dot.className = i === 0 ? "route-place-dot" : "route-destination-pin"
+        if (i === 0) dot.textContent = "●"
+        else dot.innerHTML = destinationPin
         const label = document.createElement("div")
         label.className = "route-place-label"
         const heading = document.createElement("strong")
@@ -206,12 +247,28 @@ export default function MapView({
           position: point,
           title: role + ": " + name,
           iconView: root.outerHTML,
-          anchor: { x: 0.5, y: 0.5 },
+          anchor: { x: 0.5, y: i === 1 && routeBadge ? 1 : 0.5 },
         })
         marker.setMap(map.current)
         return marker
       }
     )
+    if (routeBadge) {
+      const root = document.createElement("div")
+      root.className = "route-time-badge"
+      const time = document.createElement("strong")
+      time.textContent = routeBadge.duration
+      const distance = document.createElement("span")
+      distance.textContent = routeBadge.distance
+      root.append(time, distance)
+      const badge = new window.map4d.Marker({
+        position: routePath[Math.floor(routePath.length * 0.55)],
+        iconView: root.outerHTML,
+        anchor: { x: 0.5, y: 1 },
+      })
+      badge.setMap(map.current)
+      ends.push(badge)
+    }
     return () => {
       line.setMap(null)
       ends.forEach((marker) => marker.setMap(null))
@@ -222,7 +279,10 @@ export default function MapView({
     fullPage,
     routeOriginName,
     routeDestinationName,
+    routeColor,
+    routeBadge,
     navigating,
+    routeEnds,
   ])
   useEffect(() => {
     if (!ready) return

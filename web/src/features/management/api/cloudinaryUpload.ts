@@ -39,10 +39,16 @@ interface Ticket {
 }
 export async function uploadCloudinary(
   file: File,
-  options: { businessId?: string; catalog?: boolean; imagesOnly?: boolean }
+  options: {
+    businessId?: string
+    catalog?: boolean
+    imagesOnly?: boolean
+    /** Admin-owned file for content that belongs to no business. */
+    adminOwned?: boolean
+  }
 ): Promise<Row> {
   const type = validateUpload(file, options.catalog || options.imagesOnly)
-  if (!options.catalog && !options.businessId)
+  if (!options.catalog && !options.businessId && !options.adminOwned)
     throw new Error("Vui lòng chọn cơ sở sở hữu tài nguyên.")
   const root = "/management/media"
   const ticket = await managementApi<Ticket>(
@@ -56,7 +62,7 @@ export async function uploadCloudinary(
         ? {}
         : {
             body: JSON.stringify({
-              businessId: options.businessId,
+              businessId: options.businessId || null,
               resourceType: type,
               altText: file.name,
             }),
